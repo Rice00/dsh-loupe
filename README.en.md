@@ -151,7 +151,26 @@ Data lands in `~/.dsh/loupe/` (it follows `DSH_HOME` when that is set):
 ```
 context.md     plugin context (the hand-written part + the tagged auto-accumulated block)
 history.jsonl  every exchange (append-only, never rewritten; above 8MB only the tail is read)
+debug.log      selection diagnostics (one JSON line per selection; above 512 KB only the last 200 lines survive)
 ```
+
+`debug.log` records what the host actually received for one selection — the file to read when an explanation claims a word "is not in the conversation" while you can see it on screen:
+
+```json
+{"at":1792424435881,"kind":"assistant-step","turn":"51","node":"14:assistant-step51:3",
+ "len":2093,"sent":1915,"win":[193,2093],"anchor":921,
+ "selAt":[196,300,460],"winAt":[18,122,282],"head80":"…（前面省略 193 字）…"}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` / `turn` / `node` | type of the message node picked, its turn, its node key |
+| `len` / `sent` | characters in that message / characters actually sent (above 1900 the window centres on the selection) |
+| `win` | start and end offsets of the window inside the original message |
+| `selAt` / `winAt` | where the selection sits in the message / in the sent window; an empty `winAt` means the window missed it |
+| `head80` | first 80 characters of the sent window |
+
+Logging is on by default and stays local. To turn it off, run `localStorage.setItem('loupe-debug','0')` in the browser console and refresh; set it back to `'1'` and refresh to re-enable.
 
 Routes provided by the host half:
 
@@ -162,6 +181,7 @@ GET  /plugins/dsh-loupe/history   history (newest first; ?limit= &offset= &q= fo
 GET  /plugins/dsh-loupe/context   read the context
 POST /plugins/dsh-loupe/context   write the context (64 KB cap)
 POST /plugins/dsh-loupe/pin       save into a real session (fallback when the client session service is unavailable)
+POST /plugins/dsh-loupe/debug     append one selection-diagnostics line to debug.log
 ```
 
 Code layout:

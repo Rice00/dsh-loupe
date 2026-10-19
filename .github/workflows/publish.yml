@@ -1,0 +1,47 @@
+name: publish
+
+# 推 v* tag 时发布到 npm。
+#
+# 认证走 npm Trusted Publishing（OIDC）：不需要 NPM_TOKEN，也不需要仓库 secret。
+# npm 侧已绑定：package dsh-loupe → Rice00/dsh-loupe → .github/workflows/publish.yml
+# （权限：npm publish / stage publish / dist-tag）。改这个文件名会让绑定失效。
+#
+# OIDC 需要 npm CLI >= 11.5.1，而 Node 22 自带的是 npm 10，所以下面先升级 npm。
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+
+      - name: Upgrade npm for OIDC
+        run: npm install -g npm@11
+
+      # tag 与 package.json 版本不一致就失败：宁可不发，也不要发错版本
+      - name: Version guard
+        run: |
+          node -e "
+            const pkg = require('./package.json');
+            const tag = process.env.GITHUB_REF_NAME;
+            if ('v' + pkg.version !== tag) {
+              console.error('tag ' + tag + ' does not match package.json v' + pkg.version);
+              process.exit(1);
+            }
+            console.log('publishing ' + pkg.name + '@' + pkg.version);
+          "
+
+      - name: Publish
+        run: npm publish --provenance

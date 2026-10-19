@@ -149,7 +149,26 @@ dsh plugin --profile <profile> add github:Rice00/dsh-loupe      # GitHub
 ```
 context.md     插件上下文（手写的部分 + 自动累积的带标记区块）
 history.jsonl  全部问答记录（只追加，不重写；超过 8MB 时只读尾部）
+debug.log      选词诊断日志（每次选词一行 JSON；超过 512 KB 只留最后 200 行）
 ```
+
+`debug.log` 记的是「这一次框选，宿主实际拿到了什么」—— 排查「词明明在对话里，解释却说没出现」这类问题时用它，比 `history.jsonl` 更直接：
+
+```json
+{"at":1792424435881,"kind":"assistant-step","turn":"51","node":"14:assistant-step51:3",
+ "len":2093,"sent":1915,"win":[193,2093],"anchor":921,
+ "selAt":[196,300,460],"winAt":[18,122,282],"head80":"…（前面省略 193 字）…"}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `kind` / `turn` / `node` | 取中的那一条消息的节点类型、所属轮次、节点键 |
+| `len` / `sent` | 那条消息的总字数 / 实际送进 prompt 的字数（超出 1900 时按选区开窗） |
+| `win` | 窗口在原消息里的起止下标 |
+| `selAt` / `winAt` | 选区在原消息里 / 在送出的窗口里的位置；`winAt` 为空说明没包住 |
+| `head80` | 送出窗口的前 80 字（用来一眼确认取到的是哪一段） |
+
+默认一直记录，纯本地文件。不想记就在浏览器控制台执行 `localStorage.setItem('loupe-debug','0')` 后刷新；想恢复改成 `'1'` 再刷新。
 
 宿主半端提供的路由：
 
@@ -160,6 +179,7 @@ GET  /plugins/dsh-loupe/history   历史（最新在前；?limit= &offset= &q= �
 GET  /plugins/dsh-loupe/context   读上下文
 POST /plugins/dsh-loupe/context   写上下文（64 KB 上限）
 POST /plugins/dsh-loupe/pin       保存成正式会话（客户端会话服务不可用时的兜底）
+POST /plugins/dsh-loupe/debug     追加一行选词诊断日志（写进 debug.log）
 ```
 
 代码结构：
