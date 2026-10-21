@@ -37,10 +37,10 @@ Click "Explain" and the floating window starts asking right away:
 | | |
 |---|---|
 | 🖱️ **Select and it pops** | Select any text in a message body and two entries, "Explain / Settings", appear below the selection. |
-| 🪟 **Answers in a window** | Not a sidebar. Single instance, multi-turn follow-ups, streaming markdown, draggable, position remembered. |
+| 🪟 **Answers in a window** | Not a sidebar. Single instance, multi-turn follow-ups (from the second question on, each turn carries this window's earlier turns), streaming markdown, draggable, position remembered. |
 | 🔌 **No session created** | One model request only: no session log, no tool registration, the left-hand list never gets dirty. |
 | 📚 **Brings its own context** | Uses the plugin's own `context.md` instead of dragging in the agent's full context — faster and cheaper. |
-| 🔁 **Accumulates on its own** | After each explanation it keeps "what was selected → what came out", so the same word sharpens with use. |
+| 🧾 **Context is only yours** | `context.md` injects what you wrote; the plugin never writes its own answers back. |
 | 🗂️ **Everything archived** | Every exchange goes into history, searchable by keyword and paged; click one and it is restored into the window for more questions. |
 | 📌 **Pinnable as a session** | An explanation worth keeping: pick a target workspace, save it, and it becomes a real session in the left-hand list, auto-named "Selection · <word>". |
 | 🌐 **Bilingual UI** | Interface and prompt in Chinese or English; `auto` uses the host's language preference (`locale.preference`), falling back to the browser language, and can be pinned. |
@@ -53,7 +53,9 @@ Click "Explain" and the floating window starts asking right away:
 
 **Fast.** By the time you click "Explain" it is already asking — the window submits on open, so there is no second send to press. The reasoning level defaults to `off`, and three measured runs gave a first token at **503ms / 544ms / 634ms**, with a full answer in 1.7–2.5 seconds. It also does not drag the agent's full context in: it sends only the sentence you selected plus a small notebook, and the notebook sits at a fixed spot in the prompt so it still hits the host's prompt cache.
 
-**Precise.** Three things go to the model: the text you selected, the message it sits in (only that one by default), and `context.md` (capped at 2200 characters). None of the main conversation's hundreds of thousands of tokens come along, so nothing unrelated can pull the explanation off course. `context.md` is where a glossary and your own usage preferences go; auto-accumulation also writes "what was selected → what came out" back into it, so the second time you ask about a word it fits your context better than the first.
+**Precise.** Three things go to the model: the text you selected, the message it sits in (only that one by default), and `context.md` (capped at 2200 characters). None of the main conversation's hundreds of thousands of tokens come along, so nothing unrelated can pull the explanation off course. `context.md` is where a glossary and your own usage preferences go, and it holds only what you wrote — the plugin never writes its own answers back (since 1.2.0; see "Why auto-accumulation was removed").
+
+**Follow-ups continue the thread instead of re-explaining.** From the second question on, the client sends this window's finished exchanges along (the last 6 turns); the host assembles a real multi-turn request and switches to a follow-up framing: answer only the new question, do not restate it, do not re-explain the whole passage. The context carries only what you wrote, and earlier answers travel in the conversation itself — so there is no digest of its own words for the model to copy.
 
 **Light.** The host half imports only `node:fs` / `node:os` / `node:path` / `node:crypto` — zero third-party dependencies; the UI half is a hand-written module-loader module with no build output to keep in sync. It creates no session, writes no session log and registers no tool — running it leaves two files behind: `context.md` and `history.jsonl`.
 
@@ -128,6 +130,17 @@ It needs browser support for `color-mix`. Without it the window falls back to a 
 **Can I switch the interface to English?**
 Yes — pick `en` under "Language" in Settings and the interface and the prompt switch immediately. `auto` uses the host's language preference, falling back to the browser language (the host page's `lang` attribute is a static template value). The theme needs no switch: it follows the host.
 
+## Why auto-accumulation was removed
+
+In 1.0.x every explanation appended "selection → first 160 characters of the answer" into a fenced block in `context.md`, which was then injected into the system prompt on every request. 1.2.0 removes that logic entirely:
+
+- **It was a poor copy of data we already had.** `history.jsonl` keeps the full exchange; the accumulated entry was a 160-character summary, often cut mid-sentence, yet it took prompt budget.
+- **It fed the model's own wording back to it.** On a follow-up the model read its previous answer and copied it — one of the main causes of "the follow-up repeats the last answer".
+- **It crowded out what the user wrote.** Measured on a long-lived `context.md`: auto-accumulation was 99.9% of the file, 60 entries hit the hard cap, and the 2200-character injection budget only fitted the newest 14 — leaving no room for a hand-written glossary.
+- **It undermined its own premise.** Rewriting the document after every answer changed the stable prefix every turn, so the host's prompt cache could never hit.
+
+Upgrading loses nothing: the migration backs up `context.md.bak-<timestamp>` first, then strips only the tagged block; hand-written content stays as it was.
+
 ## Settings
 
 Change these in the Settings page, under "Params"; the next explanation picks them up.
@@ -137,7 +150,6 @@ Change these in the Settings page, under "Params"; the next explanation picks th
 | Reasoning level | `off` | `off` / `low` / `high` / `max`. Explaining one passage does not need high reasoning. |
 | Neighbouring messages | `0` | `0` / `1` / `2` / `4`. How many messages before and after the selection go into the prompt. 0 = only the message the selection sits in. |
 | Glass look | `on` | `on` / `off`. Translucent + background blur; off is a solid background, which drags more smoothly. |
-| Auto-accumulation | `on` | `on` / `off`. Keeps each conclusion in `context.md`. |
 | Context cap | `2200` | `800` / `2200` / `4000` / `8000` characters. How much of `context.md` gets injected. |
 | Language | `auto` | `auto` / `zh` / `en`. `auto` uses the host's language preference (`locale.preference`), falling back to the browser language (the host page's `lang` attribute is a static template value and is never used). Only the interface and the prompt are translated. |
 
@@ -149,10 +161,12 @@ Change these in the Settings page, under "Params"; the next explanation picks th
 Data lands in `~/.dsh/loupe/` (it follows `DSH_HOME` when that is set):
 
 ```
-context.md     plugin context (the hand-written part + the tagged auto-accumulated block)
+context.md     plugin context (only what you wrote)
 history.jsonl  every exchange (append-only, never rewritten; above 8MB only the tail is read)
 debug.log      selection diagnostics (one JSON line per selection; above 512 KB only the last 200 lines survive)
 ```
+
+Since 1.2.0 nothing is auto-accumulated. On upgrade the plugin strips the legacy block out of the file and keeps the original as `context.md.bak-<timestamp>`; the result shows up in `contextMigration` on `/probe` and at the top of the Context tab.
 
 `debug.log` records what the host actually received for one selection — the file to read when an explanation claims a word "is not in the conversation" while you can see it on screen:
 
@@ -184,6 +198,8 @@ POST /plugins/dsh-loupe/pin       save into a real session (fallback when the cl
 POST /plugins/dsh-loupe/debug     append one selection-diagnostics line to debug.log
 ```
 
+The `/explain` request body: `selection` / `question` / `messageText` / `neighborCount` / `reasoningEffort` / `contextChars`; a follow-up adds `history: [{ question, answer }]` (the client takes the last 6 turns of this window, the host trims to 8 turns / 4000 characters per answer / 16000 in total). With `history` present the host assembles the messages as a real multi-turn sequence (`user → assistant → user …`, with the selection only in the first one). Whatever `context.md` holds, any legacy auto-accumulated block is stripped before injection (1.2.0 writes none; on a migrated machine there is nothing to strip).
+
 Code layout:
 
 ```
@@ -210,7 +226,7 @@ dsh plugin --profile <profile> remove dsh-loupe
 - [x] Selection bubble (explain / settings)
 - [x] Floating window: multi-turn follow-ups, streaming markdown, draggable, position memory
 - [x] Independent channel: no session, no session log
-- [x] Context of its own + auto-accumulation
+- [x] Context of its own (1.2.0 removed auto-accumulation; only hand-written content is injected)
 - [x] History archive and one-click restore
 - [x] Save into a real session (workspace of your choice)
 - [x] Glass look toggle
