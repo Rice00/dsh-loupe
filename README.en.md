@@ -109,6 +109,9 @@ Please install the DSH plugin dsh-loupe:
 **Will it pollute my main conversation?**
 No. One model request only: no session, no session log, no tool registration.
 
+**Which DSH versions are supported?**
+`engines.dsh` declares only the lower bound `>=0.1.0-rc.6`, with no upper bound, so DSH upgrades keep loading the plugin instead of disabling it on a version check. Since 1.3.0 it is exercised on DSH 0.3.0-rc.2; restart that profile after updating the plugin.
+
 **Do I need an API key?**
 No. It goes through the host's existing `llm` service and follows `agent-default-model` by default.
 

@@ -107,6 +107,9 @@ dsh plugin --profile <profile> add github:Rice00/dsh-loupe      # GitHub
 **会污染我的主会话吗？**
 不会。只发一次模型请求，不建会话、不写会话日志、不注册工具。
 
+**支持哪些 DSH 版本？**
+`engines.dsh` 只写下界 `>=0.1.0-rc.6`，不设上限，DSH 升级后插件继续加载，不会被版本检查停用。1.3.0 起适配 DSH 0.3.0-rc.2；升级插件后需要重启该 profile。
+
 **要填 API key 吗？**
 不用。走宿主已有的 `llm` 服务，默认跟随 `agent-default-model`。
 
