@@ -46,6 +46,7 @@
 | 🌐 **中英双语** | 界面与提示词中英双语；`auto` 取宿主设置里的语言偏好（`locale.preference`），没有则用浏览器语言，也可以手动锁定。 |
 | 🧠 **推理可折叠** | 模型自己的推理过程默认收起，想看再展开；从历史复原时它还在。 |
 | 🌗 **跟随主题** | 深浅主题与皮肤跟随宿主；宿主没提供设计令牌时按系统深浅兜底。 |
+| 🎛️ **模型可选** | 设置 → 参数里单独指定 loupe 用的模型；候选项是宿主当前已注册的 provider 与模型目录，也可以跟随默认。不支持插件直连的模型（如 ChatGPT 订阅）会列出但置灰。 |
 | 🔑 **零配置** | 借用宿主的 llm 服务，不用填 API key。 |
 | 🫧 **玻璃质感** | 半透明 + 背景模糊，可在参数页关掉。 |
 
@@ -113,6 +114,9 @@ dsh plugin --profile <profile> add github:Rice00/dsh-loupe      # GitHub
 **要填 API key 吗？**
 不用。走宿主已有的 `llm` 服务，默认跟随 `agent-default-model`。
 
+**loupe 能单独指定模型吗？**
+能。设置 → 参数 → 模型。候选项来自宿主当前 `llm` 服务实际注册的 provider 与模型目录，随不同环境自动变化；选定后 loupe 每次解释都用它，选回「跟随默认（自动）」就跟随 DSH 当前默认模型。ChatGPT 订阅（`chatgpt-plan`）只允许本人在 DSH 对话里发起的请求，它的模型仍会列出但置灰 —— 插件直连会被拒绝。
+
 **它和「侧边对话」有什么不同？**
 侧边对话会把主会话的整个历史 fork 一份，几十万 token；这个插件只带上你选的那句话和一本小本子。
 
@@ -148,6 +152,7 @@ dsh plugin --profile <profile> add github:Rice00/dsh-loupe      # GitHub
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
+| 模型 | 跟随默认 | 跟随默认（自动），或宿主列出的任一模型（按 provider 分组）。选定后每次解释都用它，不再跟随 DSH 当前默认模型。ChatGPT 订阅（`chatgpt-plan`）的模型仅主对话可用，列表里置灰。 |
 | 推理档 | `off` | `off` / `low` / `high` / `max`。解释单段文字用不上高推理。 |
 | 邻域条数 | `0` | `0` / `1` / `2` / `4`。选区前后各带几条对话进 prompt。0 = 只带所在那条消息。 |
 | 玻璃质感 | `on` | `on` / `off`。半透明 + 背景模糊；关掉是实底，拖动更跟手。 |
@@ -191,6 +196,7 @@ debug.log      选词诊断日志（每次选词一行 JSON；超过 512 KB 只�
 
 ```
 GET  /plugins/dsh-loupe/probe     诊断：宿主能力 / 模型解析 / context 可写性 / 拖动事件 / 工作区探测
+GET  /plugins/dsh-loupe/models    设置页模型下拉的候选（实时聚合宿主的 provider 与模型目录）
 POST /plugins/dsh-loupe/explain   解释调用（SSE：meta / thinking / reasoning / first / delta / done / error）
 GET  /plugins/dsh-loupe/history   历史（最新在前；?limit= &offset= &q= 搜索与分页）
 GET  /plugins/dsh-loupe/context   读上下文
@@ -199,7 +205,7 @@ POST /plugins/dsh-loupe/pin       保存成正式会话（客户端会话服务�
 POST /plugins/dsh-loupe/debug     追加一行选词诊断日志（写进 debug.log）
 ```
 
-`/explain` 的请求体：`selection` / `question` / `messageText` / `neighborCount` / `reasoningEffort` / `contextChars`；追问时多带一个 `history: [{ question, answer }]`（客户端取本浮窗最近 6 轮，服务端再裁到 8 轮 / 每答 4000 字 / 总 16000 字）。带 `history` 时服务端把消息组装成 `user → assistant → user …` 的多轮序列，选区只出现在第一条。注入的 `context.md` 一律先剥掉旧版遗留的自动累积区块（1.2.0 已不再写入；正常迁移过的机器上它本来就不存在）。
+`/explain` 的请求体：`selection` / `question` / `messageText` / `neighborCount` / `reasoningEffort` / `contextChars`，可选 `model: { provider, model }`（设置页选定的模型，带上就覆盖默认，`meta.modelSource` 记为 `request`）；追问时多带一个 `history: [{ question, answer }]`（客户端取本浮窗最近 6 轮，服务端再裁到 8 轮 / 每答 4000 字 / 总 16000 字）。带 `history` 时服务端把消息组装成 `user → assistant → user …` 的多轮序列，选区只出现在第一条。注入的 `context.md` 一律先剥掉旧版遗留的自动累积区块（1.2.0 已不再写入；正常迁移过的机器上它本来就不存在）。流以 `finish.kind = error` 结束时返回 SSE `error`（带 `code`）并记 `ok:false`，不会当作成功的空回答。
 
 代码结构：
 
@@ -234,6 +240,7 @@ dsh plugin --profile <profile> remove dsh-loupe
 - [x] 保存后的会话自动命名
 - [x] 历史检索与分页
 - [x] 推理过程可折叠
+- [x] 设置里单独指定模型（1.4.0）
 - [x] 发布到 npm
 - [x] English README
 

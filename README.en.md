@@ -46,6 +46,7 @@ Click "Explain" and the floating window starts asking right away:
 | 🌐 **Bilingual UI** | Interface and prompt in Chinese or English; `auto` uses the host's language preference (`locale.preference`), falling back to the browser language, and can be pinned. |
 | 🧠 **Collapsible reasoning** | The model's own reasoning is folded away by default; expand it when you want it, and it survives a restore from history. |
 | 🌗 **Follows the theme** | Light/dark and skin follow the host; when the host ships no design tokens it falls back to the OS preference. |
+| 🎛️ **Pick the model** | Choose a dedicated model for loupe under Settings → Params; candidates are the providers and model catalogs registered in the host right now, or keep following the default. Models that do not allow plugin calls (such as the ChatGPT subscription) are listed but greyed out. |
 | 🔑 **Zero config** | Borrows the host's `llm` service; there is no API key to fill in. |
 | 🫧 **Glass look** | Translucent + background blur, switchable off in Settings. |
 
@@ -115,6 +116,9 @@ No. One model request only: no session, no session log, no tool registration.
 **Do I need an API key?**
 No. It goes through the host's existing `llm` service and follows `agent-default-model` by default.
 
+**Can loupe use a specific model?**
+Yes. Settings → Params → Model. The candidates come from the providers and model catalogs actually registered in the host's `llm` service, so they adapt to each environment; once chosen, every loupe explanation uses that model, and "Follow default (auto)" follows the current DSH default again. The ChatGPT subscription (`chatgpt-plan`) only allows requests started by the owner in DSH conversations; its models are listed but greyed out, because plugin calls are rejected.
+
 **How is it different from a side conversation?**
 A side conversation forks the entire history of the main conversation, hundreds of thousands of tokens; this plugin takes only the sentence you selected and a small notebook.
 
@@ -150,6 +154,7 @@ Change these in the Settings page, under "Params"; the next explanation picks th
 
 | Setting | Default | Notes |
 |---|---|---|
+| Model | Follow default | Follow default (auto), or any model the host lists (grouped by provider). Once chosen, every explanation uses it instead of the current DSH default. ChatGPT subscription (`chatgpt-plan`) models are main-chat only and greyed out in the list. |
 | Reasoning level | `off` | `off` / `low` / `high` / `max`. Explaining one passage does not need high reasoning. |
 | Neighbouring messages | `0` | `0` / `1` / `2` / `4`. How many messages before and after the selection go into the prompt. 0 = only the message the selection sits in. |
 | Glass look | `on` | `on` / `off`. Translucent + background blur; off is a solid background, which drags more smoothly. |
@@ -193,6 +198,7 @@ Routes provided by the host half:
 
 ```
 GET  /plugins/dsh-loupe/probe     diagnostics: host capabilities / model resolution / context writability / drag events / workspace probe
+GET  /plugins/dsh-loupe/models    model choices for the Settings drop-down (live aggregation of the host's providers and model catalogs)
 POST /plugins/dsh-loupe/explain   the explain call (SSE: meta / thinking / reasoning / first / delta / done / error)
 GET  /plugins/dsh-loupe/history   history (newest first; ?limit= &offset= &q= for search and paging)
 GET  /plugins/dsh-loupe/context   read the context
@@ -201,7 +207,7 @@ POST /plugins/dsh-loupe/pin       save into a real session (fallback when the cl
 POST /plugins/dsh-loupe/debug     append one selection-diagnostics line to debug.log
 ```
 
-The `/explain` request body: `selection` / `question` / `messageText` / `neighborCount` / `reasoningEffort` / `contextChars`; a follow-up adds `history: [{ question, answer }]` (the client takes the last 6 turns of this window, the host trims to 8 turns / 4000 characters per answer / 16000 in total). With `history` present the host assembles the messages as a real multi-turn sequence (`user → assistant → user …`, with the selection only in the first one). Whatever `context.md` holds, any legacy auto-accumulated block is stripped before injection (1.2.0 writes none; on a migrated machine there is nothing to strip).
+The `/explain` request body: `selection` / `question` / `messageText` / `neighborCount` / `reasoningEffort` / `contextChars`, plus an optional `model: { provider, model }` (the model chosen in Settings; when present it overrides the default and `meta.modelSource` is `request`); a follow-up adds `history: [{ question, answer }]` (the client takes the last 6 turns of this window, the host trims to 8 turns / 4000 characters per answer / 16000 in total). With `history` present the host assembles the messages as a real multi-turn sequence (`user → assistant → user …`, with the selection only in the first one). Whatever `context.md` holds, any legacy auto-accumulated block is stripped before injection (1.2.0 writes none; on a migrated machine there is nothing to strip). When the stream ends with `finish.kind = error` the host emits SSE `error` (with `code`) and records `ok:false`, instead of treating it as a successful empty answer.
 
 Code layout:
 
@@ -236,6 +242,7 @@ dsh plugin --profile <profile> remove dsh-loupe
 - [x] Auto-naming the saved session
 - [x] History search and paging
 - [x] Collapsible reasoning
+- [x] Dedicated model in Settings (1.4.0)
 - [x] Published to npm
 - [x] English README
 
